@@ -1300,6 +1300,8 @@ function availGrid(t) {
   const blocks = [], long = [];
   for (const s of t.segments) {
     if (!s.start || !["flight", "transfer", "activity"].includes(s.type)) continue;
+    // An activity spread over several set times (e.g. lake time at Los Molinos): one card, one calendar block per time
+    if (s.blocks) { for (const [p, q] of s.blocks) blocks.push({ x: wall(p), y: wall(q), w: blockWord(s), s, meal: "", p, q }); continue; }
     let x = wall(s.start), y = s.end ? wall(s.end) : x + 2 * H;
     if (s.type === "activity" && y - x > 16 * H) { long.push(s); continue; }
     if (s.type === "flight") { x -= 2 * H; y += H; } // airport time before, bags/exit after
@@ -1346,7 +1348,7 @@ function availGrid(t) {
       if (k === "out") cells += `<td class="av-out"${cs}>–</td>`;
       else if (k === "free") cells += Array(j - i).fill(`<td class="av-free">free</td>`).join("");
       else {
-        const span = k.lay ? "" : `${hm12(k.s.start)}–${k.s.end ? hm12(k.s.end) : ""}`;
+        const span = k.lay ? "" : k.p ? `${hm12(k.p)}–${hm12(k.q)}` : `${hm12(k.s.start)}–${k.s.end ? hm12(k.s.end) : ""}`;
         cells += `<td class="av-busy"${cs} data-goto="seg-${esc(segKey(k.s))}" data-more="1"><b>${esc(k.w)}</b>${span ? `<small>${span}</small>` : ""}</td>`;
       }
       i = j;
