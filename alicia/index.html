@@ -316,7 +316,7 @@ footer .about summary{color:var(--muted)}
 .av-busy:active{filter:brightness(.85)}.seg{scroll-margin-top:180px}.seg.flash{outline:3px solid var(--accent);outline-offset:2px;transition:outline-color 1.2s}
 .av-out{background:transparent;color:var(--muted)}
 .avail tr.av-past td{opacity:.4}.avail tr.av-today td.av-d{color:var(--accent)}
-.avail .note{margin:6px 0 0}
+.avail .note{margin:6px 0 0}.av-share{margin-top:8px;text-align:right}
 .avail tr.av-place td{padding:8px 4px 2px;font-size:12px;font-weight:700;color:var(--accent);text-align:left;height:auto;white-space:normal}
 .avail tr.av-place td span{font-weight:500;color:var(--muted)}
 details.more{margin:8px 0}details.more>summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--accent,#1D5FB8);padding:6px 0}
@@ -1358,7 +1358,8 @@ function availGrid(t) {
   }
   const extra = long.map(s => `<p class="note muted">Not shown: ${esc(s.title)} (${sDate(s.start)}–${sDate(s.end)}), daily times not set.</p>`).join("");
   return `<details class="avail" data-k="avail-${esc(t.id)}" open><summary>🗓 Free time to book</summary>
-    <table><tr><th class="av-d"></th>${SLOTS.map(([n]) => `<th>${n === "Afternoon" ? "After lunch" : n}</th>`).join("")}</tr>${rows}</table>${extra}</details>`;
+    <table><tr><th class="av-d"></th>${SLOTS.map(([n]) => `<th>${n === "Afternoon" ? "After lunch" : n}</th>`).join("")}</tr>${rows}</table>${extra}
+    <div class="av-share"><button class="btn mini" data-share-cal="${esc(t.title)}">📤 Share as image (WhatsApp)</button></div></details>`;
 }
 function renderTrips(past) {
   const t0 = Date.now();
@@ -1543,6 +1544,70 @@ function tick() {
   c.textContent = d.toLocaleString("es-UY", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+// ---------- Calendar → PNG, shared through the phone's share sheet (WhatsApp etc.); falls back to a download ----------
+function calImage(table, title) {
+  const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  const C = { bg: "#ffffff", ink: "#1b1b1f", muted: "#6b6b76", accent: v("--accent") || "#2f5bd3",
+    good: v("--good") || "#1e7a3c", goodSoft: "#dcf2e2", line: "#e4e4ea" };
+  const S = 2, pad = 16, dayW = 74, colW = 128, gap = 4, rowH = 46, placeH = 30, headH = 26, titleH = 54;
+  const trs = [...table.querySelectorAll("tr")];
+  const H = pad * 2 + titleH + trs.reduce((n, r) => n + (r.classList.contains("av-place") ? placeH : r.querySelector("th") ? headH : rowH + gap), 0);
+  const W = pad * 2 + dayW + 5 * (colW + gap);
+  const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S;
+  const g = cv.getContext("2d"); g.scale(S, S);
+  const F = "system-ui, -apple-system, Roboto, sans-serif";
+  const fit = (s, w) => { if (g.measureText(s).width <= w) return s; while (s.length > 1 && g.measureText(s + "…").width > w) s = s.slice(0, -1); return s + "…"; };
+  const box = (x, y, w, h, r, fill) => { g.fillStyle = fill; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = C.ink; g.font = `700 20px ${F}`; g.textBaseline = "alphabetic"; g.fillText(fit(title, W - pad * 2), pad, pad + 22);
+  g.fillStyle = C.muted; g.font = `500 13px ${F}`; g.fillText("What's booked and what's free", pad, pad + 42);
+  let y = pad + titleH;
+  for (const r of trs) {
+    if (r.classList.contains("av-place")) {
+      g.fillStyle = C.accent; g.font = `700 14px ${F}`; g.textBaseline = "middle";
+      g.fillText(fit(r.textContent.replace(/\s+/g, " ").trim(), W - pad * 2), pad, y + placeH / 2 + 3); y += placeH; continue;
+    }
+    if (r.querySelector("th")) {
+      g.fillStyle = C.muted; g.font = `600 12px ${F}`; g.textBaseline = "middle"; g.textAlign = "center";
+      [...r.children].slice(1).forEach((th, i) => g.fillText(th.textContent, pad + dayW + i * (colW + gap) + colW / 2, y + headH / 2));
+      g.textAlign = "left"; y += headH; continue;
+    }
+    const past = r.classList.contains("av-past"); g.globalAlpha = past ? .45 : 1;
+    const [dc, ...cells] = r.children;
+    g.fillStyle = r.classList.contains("av-today") ? C.accent : C.ink; g.font = `700 14px ${F}`; g.textBaseline = "middle";
+    g.fillText(dc.textContent, pad, y + rowH / 2);
+    let x = pad + dayW;
+    for (const td of cells) {
+      const span = +(td.getAttribute("colspan") || 1), w = span * colW + (span - 1) * gap, cx = x + w / 2;
+      g.textAlign = "center";
+      if (td.classList.contains("av-busy")) {
+        box(x, y, w, rowH, 8, C.accent); g.fillStyle = "#fff";
+        const b = td.querySelector("b")?.textContent || "", sm = td.querySelector("small")?.textContent || "";
+        g.font = `700 14px ${F}`; g.fillText(fit(b, w - 10), cx, y + (sm ? 16 : rowH / 2));
+        if (sm) { g.font = `500 12px ${F}`; g.fillText(fit(sm, w - 10), cx, y + 33); }
+      } else if (td.classList.contains("av-free")) {
+        box(x, y, w, rowH, 8, C.goodSoft); g.fillStyle = C.good; g.font = `700 14px ${F}`; g.fillText("free", cx, y + rowH / 2);
+      } else { g.fillStyle = C.muted; g.font = `500 14px ${F}`; g.fillText("–", cx, y + rowH / 2); }
+      g.textAlign = "left"; x += w + gap;
+    }
+    g.globalAlpha = 1; y += rowH + gap;
+  }
+  return cv;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-share-cal]"); if (!b) return;
+  e.preventDefault();
+  const title = b.dataset.shareCal, table = b.closest(".avail").querySelector("table");
+  const blob = await new Promise(r => calImage(table, title).toBlob(r, "image/png"));
+  const name = title.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "").toLowerCase() + "-calendar.png";
+  const file = new File([blob], name, { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title }); } catch (_) {} // cancelled
+    return;
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
 document.addEventListener("click", e => {
   const mk = e.target.closest("[data-ck-mark],[data-ck-undo]");
   if (mk) {
