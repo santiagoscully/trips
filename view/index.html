@@ -447,7 +447,9 @@ const now = () => state.override ?? Date.now();
 
 // ---------- small render helpers ----------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const first = n => esc(String(n).split(" ")[0]);
+// Two Alicias: Alicia R (Raggio, has her own app) and Alicia S (Somaini, travels with Marcos).
+const NICK = { "Alicia Raggio Garcia": "Alicia R", "Alicia Somaini": "Alicia S" };
+const first = n => esc(NICK[n] || String(n).split(" ")[0]);
 // Open the airline/hotel/car app instead of its website when it's installed.
 // Android: Chrome only opens apps through their browsable link handlers, so we hand the same https
 // link to the app's package (package names from each site's assetlinks.json / Play Store). If the app
@@ -709,7 +711,7 @@ function seatInfo(seat, f) {
   const where = !lay.rows ? (row <= 6 ? "near the front" : "") : row / rows < 0.34 ? "near the front" : row / rows < 0.67 ? "in the middle" : "near the back";
   return { row, letter, kind, side, where, desc: [kind, side, where].filter(Boolean).join(", ") };
 }
-const initials = n => first(n).slice(0, 2);
+const initials = n => NICK[n] ? NICK[n][0] + NICK[n].slice(-1) : first(n).slice(0, 2);
 // Checked bags, per person: {status: included | purchased | pay, text}. A traveler's own `bags` beats the flight's.
 // "pay" = no bag receipt found in email or in the booking, so bags still have to be paid for.
 const BAG = { included: ["ok", "✓ Bags included"], purchased: ["ok", "✓ Bags already paid"], pay: ["pay", "⚠ Needs to pay for luggage"] };
