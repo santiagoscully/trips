@@ -316,7 +316,7 @@ footer .about summary{color:var(--muted)}
 .av-busy:active{filter:brightness(.85)}.seg{scroll-margin-top:180px}.seg.flash{outline:3px solid var(--accent);outline-offset:2px;transition:outline-color 1.2s}
 .av-out{background:transparent;color:var(--muted)}
 .avail tr.av-past td{opacity:.4}.avail tr.av-today td.av-d{color:var(--accent)}
-.avail .note{margin:6px 0 0}.av-share{margin-top:8px;text-align:right}
+.avail .note{margin:6px 0 0}.all-trip{font-size:12px;font-weight:700;color:var(--muted);margin:10px 2px 4px}.av-share{margin-top:8px;text-align:right}
 .avail tr.av-place td{padding:8px 4px 2px;font-size:12px;font-weight:700;color:var(--accent);text-align:left;height:auto;white-space:normal}
 .avail tr.av-place td span{font-weight:500;color:var(--muted)}
 details.more{margin:8px 0}details.more>summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--accent,#1D5FB8);padding:6px 0}
@@ -365,6 +365,9 @@ details.bp img{display:block;width:100%;max-width:760px;margin-top:10px;border-r
     <nav class="tabs" role="tablist" aria-label="Views">
       <button class="tab" role="tab" id="tab-now" data-view="now" aria-selected="true">Now</button>
       <button class="tab" role="tab" id="tab-trips" data-view="trips" aria-selected="false">Upcoming</button>
+      <button class="tab" role="tab" id="tab-flights" data-view="flights" aria-selected="false">✈️ Vuelos</button>
+      <button class="tab" role="tab" id="tab-stays" data-view="stays" aria-selected="false">🏨 Hoteles</button>
+      <button class="tab" role="tab" id="tab-acts" data-view="acts" aria-selected="false">🎢 Actividades</button>
       <button class="tab" role="tab" id="tab-local" data-view="local" aria-selected="false">Local</button>
       <button class="tab" role="tab" id="tab-family" data-view="family" aria-selected="false" hidden>Dani's trips</button>
       <button class="tab" role="tab" id="tab-assist" data-view="assist" aria-selected="false" hidden>🆘 Assist Card</button>
@@ -1398,6 +1401,30 @@ function renderFamily() {
 
 // ---------- Local tab: plans around home (restaurants, movies, shows, local hotels) ----------
 const localFor = p => state.local.filter(s => (s.travelers || []).length ? s.travelers.includes(p) : p === MAIN);
+// ---------- Flights / Stays / Activities tabs: every upcoming one across all trips (and local plans), soonest first ----------
+const ALL_KIND = {
+  flights: { types: ["flight"], empty: "No hay vuelos próximos." },
+  stays: { types: ["lodging"], empty: "No hay hoteles próximos." },
+  acts: { types: ["activity"], empty: "No hay actividades próximas." },
+};
+function renderAll(kind) {
+  const K = ALL_KIND[kind], me = state.person || MAIN, t0 = now(), nm = n => typeof n === "string" ? n : n?.name;
+  const mine = s => !(s.travelers || []).length || s.travelers.some(n => nm(n) === me);
+  const items = [];
+  for (const t of tripsFor(me)) for (const s of t.segments)
+    if (K.types.includes(s.type) && s.start && mine(s) && !MANUAL_DONE.has(segKey(s)) && doneAt(s) > t0) items.push([s, t.title]);
+  for (const s of localFor(me)) if (K.types.includes(s.type) && s.start && !MANUAL_DONE.has(segKey(s)) && doneAt(s) > t0) items.push([s, "Cerca de casa"]);
+  items.sort((a, b) => ms(a[0].start) - ms(b[0].start));
+  if (!items.length) return `<div class="empty">${K.empty}</div>`;
+  let html = "", lastMonth = "", lastDay = "";
+  for (const [s, trip] of items) {
+    const p = parts(ms(s.start), offMin(s.start)), mk = `${p.y}-${p.mo}`, dk = `${mk}-${p.d}`;
+    if (mk !== lastMonth) { html += `<div class="month">${["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"][p.mo]} ${p.y}</div>`; lastMonth = mk; }
+    if (dk !== lastDay) { html += `<div class="day"><span>${DD(s.start)}</span></div>`; lastDay = dk; }
+    html += `<div class="all-trip">📍 ${esc(trip)}</div>` + withDoneBtn(s, segBlock(s));
+  }
+  return html;
+}
 function renderLocal() {
   const t0 = Date.now(), items = localFor(state.person);
   const next = items.filter(s => doneAt(s) > t0), recent = items.filter(s => doneAt(s) <= t0 && t0 - ms(s.end) < 30 * D).reverse();
@@ -1527,7 +1554,7 @@ function render() {
   sel.value = state.person;
   // which item is "Up next" in each trip and in the local plans
   NEXT.clear(); tripsFor(state.person).forEach(t => markNext(withRides(t))); markNext(localFor(state.person));
-  const body = state.view === "now" ? nowPage() : state.view === "checkin" ? renderCheckin() : state.view === "local" ? renderLocal() : state.view === "family" ? renderFamily() : state.view === "assist" ? renderAssist() : state.view === "changes" ? `<div class="view-title">Change history</div>` + renderChanges() : (state.view === "past" ? `<div class="view-title">Viajes pasados</div>` : "") + renderTrips(state.view === "past");
+  const body = state.view === "now" ? nowPage() : state.view === "checkin" ? renderCheckin() : state.view === "local" ? renderLocal() : ALL_KIND[state.view] ? renderAll(state.view) : state.view === "family" ? renderFamily() : state.view === "assist" ? renderAssist() : state.view === "changes" ? `<div class="view-title">Change history</div>` + renderChanges() : (state.view === "past" ? `<div class="view-title">Viajes pasados</div>` : "") + renderTrips(state.view === "past");
   // keep sections the way the viewer left them (open or closed) when the page refreshes itself
   const keep = {};
   if (state.renderedView === state.view) app.querySelectorAll("details[data-k]").forEach(d => { keep[d.dataset.k] = d.open; });
@@ -1731,7 +1758,7 @@ document.getElementById("lock").addEventListener("click", () => {
 load();
 // refresh data when the app comes back to the foreground
 // shortcuts open "#checkin" / "#now" / "#trips" even when the app is already open
-window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["now","trips","local","family","assist","past","changes","checkin"].includes(v)) { state.view = v; render(); window.scrollTo(0, 0); } });
+window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["now","trips","flights","stays","acts","local","family","assist","past","changes","checkin"].includes(v)) { state.view = v; render(); window.scrollTo(0, 0); } });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !state.locked && blob) load(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
