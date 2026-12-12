@@ -56,7 +56,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .brand{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font-family:var(--display);font-stretch:85%;font-weight:800;font-size:28px;letter-spacing:-.01em;margin:0;text-wrap:balance}
 .clock{font-family:var(--mono);font-size:13px;color:var(--muted)}
-.tabs{display:flex;gap:6px;margin-top:12px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.tab-break{flex-basis:100%;height:0}
 .tabs::-webkit-scrollbar{display:none}
 .tab{flex:none}
 .run{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}
@@ -365,10 +365,12 @@ details.bp img{display:block;width:100%;max-width:760px;margin-top:10px;border-r
     <nav class="tabs" role="tablist" aria-label="Views">
       <button class="tab" role="tab" id="tab-now" data-view="now" aria-selected="true">Now</button>
       <button class="tab" role="tab" id="tab-trips" data-view="trips" aria-selected="false">Upcoming</button>
+      <button class="tab" role="tab" id="tab-local" data-view="local" aria-selected="false">Local</button>
+      <span class="tab-break" aria-hidden="true"></span>
       <button class="tab" role="tab" id="tab-flights" data-view="flights" aria-selected="false">✈️ Vuelos</button>
       <button class="tab" role="tab" id="tab-stays" data-view="stays" aria-selected="false">🏨 Hoteles</button>
       <button class="tab" role="tab" id="tab-acts" data-view="acts" aria-selected="false">🎢 Actividades</button>
-      <button class="tab" role="tab" id="tab-local" data-view="local" aria-selected="false">Local</button>
+      <button class="tab" role="tab" id="tab-transport" data-view="transport" aria-selected="false">🚗 Traslados</button>
       <button class="tab" role="tab" id="tab-family" data-view="family" aria-selected="false" hidden>Dani's trips</button>
       <button class="tab" role="tab" id="tab-assist" data-view="assist" aria-selected="false" hidden>🆘 Assist Card</button>
     </nav>
@@ -1406,12 +1408,13 @@ const ALL_KIND = {
   flights: { types: ["flight"], empty: "No hay vuelos próximos." },
   stays: { types: ["lodging"], empty: "No hay hoteles próximos." },
   acts: { types: ["activity"], empty: "No hay actividades próximas." },
+  transport: { types: ["car", "transfer", "ride"], empty: "No hay traslados ni autos próximos." },
 };
 function renderAll(kind) {
   const K = ALL_KIND[kind], me = state.person || MAIN, t0 = now(), nm = n => typeof n === "string" ? n : n?.name;
   const mine = s => !(s.travelers || []).length || s.travelers.some(n => nm(n) === me);
   const items = [];
-  for (const t of tripsFor(me)) for (const s of t.segments)
+  for (const t of tripsFor(me)) for (const s of withRides(t))
     if (K.types.includes(s.type) && s.start && mine(s) && !MANUAL_DONE.has(segKey(s)) && doneAt(s) > t0) items.push([s, t.title]);
   for (const s of localFor(me)) if (K.types.includes(s.type) && s.start && !MANUAL_DONE.has(segKey(s)) && doneAt(s) > t0) items.push([s, "Cerca de casa"]);
   items.sort((a, b) => ms(a[0].start) - ms(b[0].start));
@@ -1758,7 +1761,7 @@ document.getElementById("lock").addEventListener("click", () => {
 load();
 // refresh data when the app comes back to the foreground
 // shortcuts open "#checkin" / "#now" / "#trips" even when the app is already open
-window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["now","trips","flights","stays","acts","local","family","assist","past","changes","checkin"].includes(v)) { state.view = v; render(); window.scrollTo(0, 0); } });
+window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["now","trips","flights","stays","acts","transport","local","family","assist","past","changes","checkin"].includes(v)) { state.view = v; render(); window.scrollTo(0, 0); } });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !state.locked && blob) load(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
