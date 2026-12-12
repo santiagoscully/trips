@@ -1350,7 +1350,7 @@ function availGrid(t) {
       else if (k === "free") cells += Array(j - i).fill(`<td class="av-free">free</td>`).join("");
       else {
         const span = k.lay ? "" : k.p ? `${hm12(k.p)}–${hm12(k.q)}` : `${hm12(k.s.start)}–${k.s.end ? hm12(k.s.end) : ""}`;
-        cells += `<td class="av-busy"${cs} data-goto="seg-${esc(segKey(k.s))}" data-more="1"><b>${esc(k.w)}</b>${span ? `<small>${span}</small>` : ""}</td>`;
+        cells += `<td class="av-busy"${cs}${k.s.color ? ` style="background:${esc(k.s.color)}"` : ""} data-goto="seg-${esc(segKey(k.s))}" data-more="1"><b>${esc(k.w)}</b>${span ? `<small>${span}</small>` : ""}</td>`;
       }
       i = j;
     }
@@ -1581,7 +1581,7 @@ function calImage(table, title) {
       const span = +(td.getAttribute("colspan") || 1), w = span * colW + (span - 1) * gap, cx = x + w / 2;
       g.textAlign = "center";
       if (td.classList.contains("av-busy")) {
-        box(x, y, w, rowH, 8, C.accent); g.fillStyle = "#fff";
+        box(x, y, w, rowH, 8, td.style.background || C.accent); g.fillStyle = "#fff";
         const b = td.querySelector("b")?.textContent || "", sm = td.querySelector("small")?.textContent || "";
         g.font = `700 14px ${F}`; g.fillText(fit(b, w - 10), cx, y + (sm ? 16 : rowH / 2));
         if (sm) { g.font = `500 12px ${F}`; g.fillText(fit(sm, w - 10), cx, y + 33); }
