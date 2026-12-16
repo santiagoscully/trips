@@ -185,6 +185,7 @@ header.top .clock,.who{color:var(--on-sky-muted)}
 .who select option{color:#0F1B2D}
 .tab{background:rgba(255,255,255,.1);color:var(--on-sky);border-color:rgba(255,255,255,.22)}
 .tab[aria-selected="true"]{background:#fff;color:var(--sky);border-color:#fff}
+@media (max-width:480px){.tabs{gap:6px 4px}.tab{padding:10px 8px;font-size:13px}}
 .hero,.card,.trip,.seg{border-radius:18px;box-shadow:var(--shadow);border-color:transparent}
 .seg{box-shadow:none;border:1px solid var(--line)}
 .hero-head{background:linear-gradient(135deg,var(--now-soft),var(--surface));border-bottom:0}
@@ -366,6 +367,7 @@ details.bp img{display:block;width:100%;max-width:760px;margin-top:10px;border-r
       <button class="tab" role="tab" id="tab-now" data-view="now" aria-selected="true">Now</button>
       <button class="tab" role="tab" id="tab-trips" data-view="trips" aria-selected="false">Upcoming</button>
       <button class="tab" role="tab" id="tab-local" data-view="local" aria-selected="false">Local</button>
+      <button class="tab" role="tab" id="tab-visits" data-view="visits" aria-selected="false" hidden>👋 Visits</button>
       <span class="tab-break" aria-hidden="true"></span>
       <button class="tab" role="tab" id="tab-flights" data-view="flights" aria-selected="false">✈️ Flights</button>
       <button class="tab" role="tab" id="tab-stays" data-view="stays" aria-selected="false">🏨 Stays</button>
@@ -1035,6 +1037,7 @@ const ICONS = {
 };
 // ---------- company branding: color stripe + the company's own site icon ----------
 const BRANDS = [
+  { key: "alaska", name: "Alaska", domain: "alaskaair.com", color: "#01426A", match: /alaska/i },
   { key: "united", name: "United", domain: "united.com", color: "#002244", match: /united/i },
   { key: "hgv", name: "Hilton Grand Vacations", domain: "hgvc.com", color: "#00305C", match: /hgvc|grand vacations/i },
   { key: "hilton", name: "Hilton", domain: "hilton.com", color: "#002F61", match: /hilton|homewood/i },
@@ -1172,8 +1175,8 @@ function segBlock(s) {
       <div class="route"><div><div class="ap">${esc(s.from)}</div><div class="t">${DD(s.start)}<br>${T(s.start)}<br><span class="tz">${esc(apName(s.from))} time</span>${termGate(s.departure) ? `<br><span class="tz">${esc(termGate(s.departure))}</span>` : ""}</div></div>
       <div class="mid">${hh}h ${mm}m<br>✈</div>
       <div class="r"><div class="ap">${esc(s.to)}</div><div class="t">${DD(s.end)}<br><b>Arrives ${T(s.end)}</b><br><span class="tz">${esc(apName(s.to))} time</span>${termGate(s.arrival) ? `<br><span class="tz">${esc(termGate(s.arrival))}</span>` : ""}</div></div></div></div>
-      <div class="stub">${CHECKIN_HELP ? "" : bagSummary(s)}${myFlightInfo(s)}${cabinMap(s)}${soloGuide(s)}${ckHelper(s)}${notes(s.notes)}${more(s, `<dl class="kv">${codeRow("Confirmation", s.confirmation)}${row("Class", esc(s.cabin))}${row("Bags", s.baggage && !s.bags ? esc(s.baggage) : "")}${row("Refundable", esc(s.refundable))}${row("Aircraft", esc(s.aircraft))}</dl>${s.departure?.checkin ? `<p class="note">• ${esc(s.departure.checkin)}</p>` : ""}${s.arrival?.bags ? `<p class="note">• ${esc(s.arrival.bags)}</p>` : ""}`)}
-      <div class="btns">${isCheckedIn(s) ? "" : ckLink(s, s.airline.checkin, "Check in", true)}${Date.now() >= ms(s.start) - (s.airline.checkinHours || 24) * H && Date.now() < ms(s.start) ? ckToggle(s) : ""}${link(s.airline.manage, `Manage on ${s.airline.name}`)}${link(status(s), "Flightradar24")}</div></div></div>`;
+      ${s.guest ? `<div class="stub">${notes(s.notes)}<div class="btns">${link(status(s), "Flightradar24")}</div></div></div>` : `<div class="stub">${CHECKIN_HELP ? "" : bagSummary(s)}${myFlightInfo(s)}${cabinMap(s)}${soloGuide(s)}${ckHelper(s)}${notes(s.notes)}${more(s, `<dl class="kv">${codeRow("Confirmation", s.confirmation)}${row("Class", esc(s.cabin))}${row("Bags", s.baggage && !s.bags ? esc(s.baggage) : "")}${row("Refundable", esc(s.refundable))}${row("Aircraft", esc(s.aircraft))}</dl>${s.departure?.checkin ? `<p class="note">• ${esc(s.departure.checkin)}</p>` : ""}${s.arrival?.bags ? `<p class="note">• ${esc(s.arrival.bags)}</p>` : ""}`)}
+      <div class="btns">${isCheckedIn(s) ? "" : ckLink(s, s.airline.checkin, "Check in", true)}${Date.now() >= ms(s.start) - (s.airline.checkinHours || 24) * H && Date.now() < ms(s.start) ? ckToggle(s) : ""}${link(s.airline.manage, `Manage on ${s.airline.name}`)}${link(status(s), "Flightradar24")}</div></div></div>`}`;
   }
   const label = s.home ? "Family home" : ({ restaurant: "Restaurant", movie: "Movie", show: "Show", event: "Event" }[s.kind]) || ({ lodging: "Stay", car: "Rental car", transfer: "Transfer", activity: "Activity" }[s.type] || s.type);
   // Reservations: how many people and how it was booked, big and right under the name
@@ -1403,6 +1406,25 @@ function renderFamily() {
 
 // ---------- Local tab: plans around home (restaurants, movies, shows, local hotels) ----------
 const localFor = p => state.local.filter(s => (s.travelers || []).length ? s.travelers.includes(p) : p === MAIN);
+// ---------- Visits tab: people coming to see us, with their flights in and out ----------
+function renderVisits() {
+  const t0 = now(), over = v => ms(v.end) < t0 - 12 * H;
+  const card = v => {
+    const nights = Math.round((Math.floor(wall(v.end) / D) - Math.floor(wall(v.start) / D)));
+    return `<section class="card" aria-label="Visit: ${esc(v.who)}"><div class="eyebrow">${over(v) ? "Past visit" : ms(v.start) > t0 ? "Coming to visit" : "Visiting now"}</div>
+      <h3>👋 ${esc(v.who)}</h3><p class="note">${esc(v.relation || "")}${v.relation ? " · " : ""}${sDate(v.start)} – ${sDate(v.end)} · ${nights} ${nights === 1 ? "night" : "nights"}</p>
+      ${(v.notes || []).map(n => `<p class="note">• ${esc(n)}</p>`).join("")}
+      ${v.segments.map(s => `<div class="day"><span>${s.role ? `${esc(s.role)} · ` : ""}${DD(s.role === "Arrives" ? s.end : s.start)}</span></div>${segBlock(s)}`).join("")}</section>`; };
+  const list = state.visits || [], next = list.filter(v => !over(v)), past = list.filter(over).reverse();
+  return (next.length ? next.map(card).join("") : `<div class="empty">No visits coming up.</div>`)
+    + (past.length ? `<details class="trip"><summary><div class="trip-top"><h3>Past visits</h3><span class="chev" aria-hidden="true">›</span></div></summary><div class="trip-body">${past.map(card).join("")}</div></details>` : "");
+}
+// On the Now tab: a visitor's flight today (pick-up or drop-off)
+function visitToday() {
+  const t0 = now(), today = new Date(t0).toDateString();
+  const items = (state.visits || []).flatMap(v => v.segments.map(s => [v, s])).filter(([, s]) => ms(s.end) + 2 * H > t0 && new Date(ms(s.role === "Arrives" ? s.end : s.start)).toDateString() === today);
+  return items.map(([v, s]) => `<section class="card" aria-label="Visit today"><div class="eyebrow">👋 ${esc(v.who)} ${s.role === "Arrives" ? "arrives" : "leaves"} today</div>${segBlock(s)}</section>`).join("");
+}
 // ---------- Flights / Stays / Activities tabs: every upcoming one across all trips (and local plans), soonest first ----------
 const ALL_KIND = {
   flights: { types: ["flight"], empty: "No upcoming flights." },
@@ -1445,8 +1467,8 @@ function renderLocal() {
 function localToday() {
   const t0 = now(), today = new Date(t0).toDateString();
   const items = localFor(state.person).filter(s => doneAt(s) > t0 && new Date(ms(s.start)).toDateString() === today);
-  if (!items.length) return "";
-  return `<section class="card" aria-label="Today nearby"><div class="eyebrow">Today nearby</div>${items.map(segBlock).join("")}</section>`;
+  if (!items.length) return visitToday();
+  return visitToday() + `<section class="card" aria-label="Today nearby"><div class="eyebrow">Today nearby</div>${items.map(segBlock).join("")}</section>`;
 }
 
 // Now tab: the next local plans after today (dinners, movies, shows, events), in time order
@@ -1532,6 +1554,8 @@ function render() {
   const at = document.getElementById("tab-assist"); if (at) at.hidden = !(CHECKIN_HELP && state.extras?.assistCard);
   const lt = document.getElementById("tab-local");
   if (lt && state.loaded) lt.hidden = !state.local.length;   // no Local tab when there are no local plans
+  const vt = document.getElementById("tab-visits");
+  if (vt && state.loaded) { vt.hidden = !(state.visits || []).length; if (vt.hidden && state.view === "visits") state.view = "trips"; }
   renderCredits();
   document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === state.view)));
   document.querySelectorAll(".footlink").forEach(b => b.dataset.view === state.view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
@@ -1557,7 +1581,7 @@ function render() {
   sel.value = state.person;
   // which item is "Up next" in each trip and in the local plans
   NEXT.clear(); tripsFor(state.person).forEach(t => markNext(withRides(t))); markNext(localFor(state.person));
-  const body = state.view === "now" ? nowPage() : state.view === "checkin" ? renderCheckin() : state.view === "local" ? renderLocal() : ALL_KIND[state.view] ? renderAll(state.view) : state.view === "family" ? renderFamily() : state.view === "assist" ? renderAssist() : state.view === "changes" ? `<div class="view-title">Change history</div>` + renderChanges() : (state.view === "past" ? `<div class="view-title">Past trips</div>` : "") + renderTrips(state.view === "past");
+  const body = state.view === "now" ? nowPage() : state.view === "checkin" ? renderCheckin() : state.view === "local" ? renderLocal() : state.view === "visits" ? renderVisits() : ALL_KIND[state.view] ? renderAll(state.view) : state.view === "family" ? renderFamily() : state.view === "assist" ? renderAssist() : state.view === "changes" ? `<div class="view-title">Change history</div>` + renderChanges() : (state.view === "past" ? `<div class="view-title">Past trips</div>` : "") + renderTrips(state.view === "past");
   // keep sections the way the viewer left them (open or closed) when the page refreshes itself
   const keep = {};
   if (state.renderedView === state.view) app.querySelectorAll("details[data-k]").forEach(d => { keep[d.dataset.k] = d.open; });
@@ -1722,6 +1746,7 @@ function apply(data) {
   state.trips = (data.trips || []).sort((a, b) => ms(a.start) - ms(b.start));
   state.status = data.status || null;
   state.local = (data.local || []).sort((a, b) => ms(a.start) - ms(b.start));
+  state.visits = (data.visits || []).sort((a, b) => ms(a.start) - ms(b.start));
   state.family = (data.family || []).sort((a, b) => ms(a.start) - ms(b.start));
   state.familyLabel = data.familyLabel || "Family trips";
   state.extras = data.extras || {};
@@ -1761,7 +1786,7 @@ document.getElementById("lock").addEventListener("click", () => {
 load();
 // refresh data when the app comes back to the foreground
 // shortcuts open "#checkin" / "#now" / "#trips" even when the app is already open
-window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["now","trips","flights","stays","acts","transport","local","family","assist","past","changes","checkin"].includes(v)) { state.view = v; render(); window.scrollTo(0, 0); } });
+window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["now","trips","flights","stays","acts","transport","visits","local","family","assist","past","changes","checkin"].includes(v)) { state.view = v; render(); window.scrollTo(0, 0); } });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !state.locked && blob) load(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
