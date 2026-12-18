@@ -350,7 +350,7 @@ details.earlier{border:1px dashed var(--line);border-radius:12px;padding:0 10px;
 .resv{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 8px;font-size:15px}
 .resv span{background:var(--surface-2);border-radius:8px;padding:4px 10px}
 /* boarding pass */
-details.bp{margin:8px 0}details.bp>summary{cursor:pointer;display:inline-block;font-weight:700;padding:10px 16px;border-radius:999px;background:var(--accent);color:var(--accent-ink)}
+details.bp{margin:8px 0}.bp-top details.bp>summary{display:block;font-size:18px;padding:16px 18px;border-radius:14px}.bp-top img{width:100%;border-radius:12px;margin-top:8px}details.bp>summary{cursor:pointer;display:inline-block;font-weight:700;padding:10px 16px;border-radius:999px;background:var(--accent);color:var(--accent-ink)}
 details.bp img{display:block;width:100%;max-width:760px;margin-top:10px;border-radius:10px;background:#fff}
 </style>
 
@@ -827,17 +827,18 @@ function keyTiles(f, p) {
     </div>
   </div>`;
 }
-const bpBlock = p => p && p.boardingPass ? `<details class="bp" data-k="bp-${esc(p.name)}"><summary>🎫 Ver tarjeta de embarque</summary><img src="${p.boardingPass}" alt="Tarjeta de embarque de ${esc(p.name)}"></details>` : "";
+// A boarding pass shows until its flight has landed; after that it disappears (and publish.py stops sending it)
+const bpBlock = (p, f) => p && p.boardingPass && !(f && ms(f.end) < now()) ? `<details class="bp" data-k="bp-${esc(p.name)}"><summary>🎫 Ver tarjeta de embarque</summary><img src="${p.boardingPass}" alt="Tarjeta de embarque de ${esc(p.name)}"></details>` : "";
 // The selected person's seat, bags and wheelchair status on a flight
 function myFlightInfo(f) {
   const p = (f.travelers || []).find(t => typeof t === "object" && t.name === state.person);
   if (!p) return "";
-  if (CHECKIN_HELP) return bpBlock(p) + keyTiles(f, p);
+  if (CHECKIN_HELP) return bpBlock(p, f) + keyTiles(f, p);
   const si = seatInfo(p.seat, f);
   const wc = p.wheelchair ? ({ confirmed: `<span class="wc ok">♿ Silla de ruedas confirmada ✓</span>`, requested: `<span class="wc pend">♿ Silla de ruedas pedida, falta la confirmación</span>`, "not requested": `<span class="wc no">♿ Sin silla de ruedas en esta reserva</span>` }[p.wheelchair] || "") : "";
   return `<div class="myseat">
     ${p.seat ? `<div><b>${state.person === MAIN ? "Tu asiento" : `Asiento de ${esc(first(p.name))}`}: ${esc(p.seat)}</b>${p.seatNote ? ` · ${esc(p.seatNote)}` : ""}${si ? `<span class="muted"> · ${si.desc}${f.aircraft ? ` (${esc(f.aircraft)})` : ""}</span>` : ""}</div>` : ""}
-    ${bpBlock(p)}${p.baggage && !bagsOf(f, p) ? `<div class="note">🧳 ${esc(p.baggage)}</div>` : ""}${wc}</div>`;
+    ${bpBlock(p, f)}${p.baggage && !bagsOf(f, p) ? `<div class="note">🧳 ${esc(p.baggage)}</div>` : ""}${wc}</div>`;
 }
 function ckHelper(f) {
   if (!CHECKIN_HELP) return "";
@@ -1260,6 +1261,16 @@ const TRIP_COLORS = ["#2E5BEA", "#E0571B", "#0B8F7D", "#8B5CF6", "#D9A100", "#D6
 const workRibbon = t => t.work ? `<div class="work-bar" aria-label="Work trip for ${esc(t.work.org)}">${t.work.logo ? `<img src="../logos/${esc(t.work.logo)}.png" alt="" width="18" height="18">` : ""}<b>WORK</b><span>·</span><b class="org">${esc(t.work.org.toUpperCase())}</b></div>` : "";
 // Alicia's copy: travel-insurance (Assist Card) status, and whether each trip falls inside the coverage dates.
 const assistCovers = t => { const a = state.extras?.assistCard; return !!a && t.start.slice(0, 10) >= a.from && t.end.slice(0, 10) <= a.to; };
+// Alicia's copy: a big "Boarding pass" button at the top for every flight she has a pass for, until it lands
+function bpTop() {
+  if (!CHECKIN_HELP) return "";
+  const me = state.person || MAIN, t0 = now(), nm = n => typeof n === "string" ? n : n?.name;
+  const items = tripsFor(me).flatMap(t => t.segments).filter(f => f.type === "flight" && ms(f.end) > t0)
+    .map(f => [f, (f.travelers || []).find(n => nm(n) === me)]).filter(([, p]) => p && p.boardingPass)
+    .sort((a, b) => ms(a[0].start) - ms(b[0].start));
+  if (!items.length) return "";
+  return `<section class="card bp-top" aria-label="Tarjeta de embarque">${items.map(([f, p]) => `<details class="bp" data-k="bptop-${esc(segKey(f))}"><summary>🎫 Tarjeta de embarque · ${esc(f.flightNumber)} ${esc(f.from)} → ${esc(f.to)} · ${DD(f.start)} ${T(f.start)}</summary><img src="${p.boardingPass}" alt="Boarding pass"></details>`).join("")}</section>`;
+}
 function assistCard() {
   const a = state.extras?.assistCard; if (!CHECKIN_HELP || !a) return "";
   const today = new Date().toISOString().slice(0, 10), valid = a.from <= today && today <= a.to;
@@ -1387,7 +1398,7 @@ function renderTrips(past) {
   const list = tripsFor(state.person).filter(t => past ? ms(t.end) < t0 : ms(t.end) >= t0);
   if (past) list.reverse();
   if (!list.length) return `<div class="empty">${past ? "Todavía no hay viajes pasados. Los viajes pasan acá cuando terminan." : "No hay próximos viajes."}</div>`;
-  let html = past ? "" : assistCard(), lastMonth = "";
+  let html = past ? "" : bpTop() + assistCard(), lastMonth = "";
   list.forEach((t, i) => {
     const p = parts(ms(t.start), offMin(t.start)), mk = `${MO[p.mo]} ${p.y}`;
     if (mk !== lastMonth) { html += `<div class="month">${["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"][p.mo]} ${p.y}</div>`; lastMonth = mk; }
