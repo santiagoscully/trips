@@ -1206,12 +1206,18 @@ const resvLine = s => s.party || s.source ? `<div class="resv">${s.party ? `<spa
     <div class="btns">${hotelCk(s) ? ckLink(s, s.onlineCheckin.url, s.onlineCheckin.label, true) : ""}${callBtn(s.phone, s.type === "activity" && !s.manageUrl)}${s.manageUrl ? link(s.manageUrl, `Manage on ${s.source}`, true) : ""}${s.emailUrl ? link(s.emailUrl, "Open confirmation email") : ""}${s.address ? link(maps(s.address), "Mapa") : ""}${link(s.link, "Ver reserva")}</div></div></div>`;
 }
 
+// The selected person's own flights in a trip (all flights if they're on none of them)
+function myFlights(t) {
+  const me = state.person || MAIN, nm = n => typeof n === "string" ? n : n?.name;
+  const all = t.segments.filter(x => x.type === "flight"), mine = all.filter(f => (f.travelers || []).some(n => nm(n) === me));
+  return mine.length ? mine : all;
+}
 // "Leave Mon, Oct 19, 1:00 PM (SJC) · Back Fri, Oct 23, 1:11 PM (SJC)" from the first and last flights
 function tripEnds(t) {
-  const fl = t.segments.filter(x => x.type === "flight");
+  const fl = myFlights(t);
   const out = fl[0], back = fl.length > 1 ? fl[fl.length - 1] : null;
   const leave = out ? `${DD(out.start)} (${esc(out.from)})` : DD(t.start);
-  const end = back ? ["Vuelta", `${DD(back.end)} (${esc(back.to)})`] : out ? ["Llega", `${DD(out.end)} (${esc(out.to)})`] : ["Hasta", DD(t.end)];
+  const end = back && back.to !== out.from && !fl.some(f => f.from === back.to) ? ["Llega", `${DD(back.end)} (${esc(back.to)})`] : back ? ["Vuelta", `${DD(back.end)} (${esc(back.to)})`] : out ? ["Llega", `${DD(out.end)} (${esc(out.to)})`] : ["Hasta", DD(t.end)];
   return `<div class="ends"><span><b>Sale</b> ${leave}</span><span><b>${end[0]}</b> ${end[1]}</span></div>`;
 }
 
@@ -1304,11 +1310,14 @@ function blockWord(s) {
   return "Booked";
 }
 function availGrid(t) {
-  const a = wall(t.start), b = wall(t.end);
+  const mf = myFlights(t), mfs = new Set(mf);
+  const a = mf.length ? Math.min(...mf.map(f => wall(f.start))) : wall(t.start);
+  const b = wall(t.end);
   if (b - a < 20 * H) return "";
   const blocks = [], long = [];
   for (const s of t.segments) {
     if (!s.start || !["flight", "transfer", "activity"].includes(s.type)) continue;
+    if (s.type === "flight" && !mfs.has(s)) continue; // someone else's flight (e.g. Alicia R's connection)
     // An activity spread over several set times (e.g. lake time at Los Molinos): one card, one calendar block per time
     if (s.blocks) { for (const [p, q] of s.blocks) blocks.push({ x: wall(p), y: wall(q), w: blockWord(s), s, meal: "", p, q }); continue; }
     let x = wall(s.start), y = s.end ? wall(s.end) : x + 2 * H;
