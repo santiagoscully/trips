@@ -1178,7 +1178,7 @@ function segBlock(s) {
       ${s.guest ? `<div class="stub">${notes(s.notes)}<div class="btns">${link(status(s), "Flightradar24")}</div></div></div>` : `<div class="stub">${CHECKIN_HELP ? "" : bagSummary(s)}${myFlightInfo(s)}${cabinMap(s)}${soloGuide(s)}${ckHelper(s)}${notes(s.notes)}${more(s, `<dl class="kv">${codeRow("Confirmation", s.confirmation)}${row("Clase", esc(s.cabin))}${row("Equipaje", s.baggage && !s.bags ? esc(s.baggage) : "")}${row("Reembolso", esc(s.refundable))}${row("Avión", esc(s.aircraft))}</dl>${s.departure?.checkin ? `<p class="note">• ${esc(s.departure.checkin)}</p>` : ""}${s.arrival?.bags ? `<p class="note">• ${esc(s.arrival.bags)}</p>` : ""}`)}
       <div class="btns">${isCheckedIn(s) ? "" : ckLink(s, s.airline.checkin, "Check in", true)}${Date.now() >= ms(s.start) - (s.airline.checkinHours || 24) * H && Date.now() < ms(s.start) ? ckToggle(s) : ""}${link(s.airline.manage, `Gestionar en ${s.airline.name}`)}${link(status(s), "Flightradar24")}</div></div></div>`}`;
   }
-  const label = s.home ? "Casa de familia" : ({ restaurant: "Restaurante", movie: "Cine", show: "Espectáculo", event: "Evento" }[s.kind]) || ({ lodging: "Estadía", car: "Auto de alquiler", transfer: "Traslado", activity: "Actividad" }[s.type] || s.type);
+  const label = s.home ? "Casa de familia" : ({ restaurant: "Restaurante", movie: "Cine", show: "Espectáculo", event: "Evento", bus: "Ómnibus" }[s.kind]) || ({ lodging: "Estadía", car: "Auto de alquiler", transfer: "Traslado", activity: "Actividad" }[s.type] || s.type);
   // Reservations: how many people and how it was booked, big and right under the name
 // Paid or not, big and right under the name: s.pay = {status: full | partial | none | free | unknown, text}
 const PAY = { full: ["ok", "✓ Pagado completo"], partial: ["part", "◐ Pagado en parte"], none: ["pay", "✗ Sin pagar todavía"], free: ["free", "No hay que pagar por adelantado"], unknown: ["part", "? Pago sin confirmar"] };
@@ -1218,6 +1218,10 @@ function tripEnds(t) {
   const out = fl[0], back = fl.length > 1 ? fl[fl.length - 1] : null;
   const leave = out ? `${DD(out.start)} (${esc(out.from)})` : DD(t.start);
   const end = back && back.to !== out.from && !fl.some(f => f.from === back.to) ? ["Llega", `${DD(back.end)} (${esc(back.to)})`] : back ? ["Vuelta", `${DD(back.end)} (${esc(back.to)})`] : out ? ["Llega", `${DD(out.end)} (${esc(out.to)})`] : ["Hasta", DD(t.end)];
+  // going home overland after the last flight (e.g. Alicia R's bus to Montevideo)
+  const me = state.person || MAIN, last = back || out;
+  const home = t.segments.filter(x => x.type === "transfer" && x.to && (x.travelers || []).includes(me) && (!last || ms(x.end) > ms(last.end))).pop();
+  if (home) end.splice(0, 2, ...["Vuelta", `${DD(home.end)} (${esc(home.to)})`]);
   return `<div class="ends"><span><b>Sale</b> ${leave}</span><span><b>${end[0]}</b> ${end[1]}</span></div>`;
 }
 
